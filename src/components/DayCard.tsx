@@ -33,6 +33,12 @@ type Props = {
   onNoteGroupChange: (noteId: string, groupId: string | null) => void;
   /** Undefined at the group cap — see MAX_GROUPS. */
   onRequestNewNoteGroup?: (noteId: string) => void;
+  /** Reopens the morning handover. Only offered on today. */
+  onPlanDay: () => void;
+  /** True for the moment after today's last task was ticked. */
+  sealing: boolean;
+  /** The week's promised reward, named again when the day is finished. */
+  reward: string;
 };
 
 /**
@@ -65,9 +71,17 @@ export function DayCard({
   onDeleteNote,
   onNoteGroupChange,
   onRequestNewNoteGroup,
+  onPlanDay,
+  sealing,
+  reward,
 }: Props) {
   const done = completedCount(day);
   const left = leftCount(day);
+  /* Read from the list, never stored: add one more task and the day is open
+     again, tick it and it is finished again. */
+  const finished = isToday && done > 0 && left === 0;
+  const picks = day.tasks.filter((t) => t.top);
+  const picksDone = isToday && picks.length > 0 && picks.every((t) => t.done);
   const [focusId, setFocusId] = useState<string | null>(null);
   const isEmpty = day.tasks.length === 0;
 
@@ -234,12 +248,52 @@ export function DayCard({
             })}
         </div>
 
-        <footer className="frost-divider mt-5 pt-4">
-          <p className="font-mono text-sm text-frost-text-dim">
-            <span className="text-frost-cyan-200">{done}</span> done
-            <span className="mx-2 text-frost-text-faint">·</span>
-            <span className="text-frost-text">{left}</span> left
-          </p>
+        <footer className="frost-divider relative mt-5 pt-4">
+          {/* The line under a finished day: laid over the divider that is
+              always there, and drawn across it when the last task is ticked. */}
+          {finished && (
+            <span
+              aria-hidden="true"
+              className={`absolute inset-x-0 -top-px h-px ${sealing ? 'frost-underline' : ''}`}
+              style={{ backgroundColor: 'var(--color-frost-cyan-300)' }}
+            />
+          )}
+          {/* Always mounted, so a screen reader hears it change. */}
+          <div aria-live="polite">
+            {finished && (
+              <p className="text-lg leading-snug text-frost-text">{day.label} is done.</p>
+            )}
+            {finished && reward && (
+              <p className="mt-1 text-sm text-frost-text-dim [overflow-wrap:anywhere]">
+                One day closer to: {reward}
+              </p>
+            )}
+          </div>
+
+          <div
+            className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-2 ${finished ? 'mt-3' : ''}`}
+          >
+            <p className="font-mono text-sm text-frost-text-dim">
+              {picksDone && !finished ? (
+                'what mattered is done'
+              ) : (
+                <>
+                  <span className="text-frost-cyan-200">{done}</span> done
+                </>
+              )}
+              <span className="mx-2 text-frost-text-faint">·</span>
+              <span className="text-frost-text">{left}</span> left
+            </p>
+            {isToday && !finished && (
+              <button
+                type="button"
+                onClick={onPlanDay}
+                className="min-h-8 text-sm text-frost-text-faint transition-colors duration-150 hover:text-frost-cyan-300"
+              >
+                plan the day
+              </button>
+            )}
+          </div>
         </footer>
 
         <DayCalendar

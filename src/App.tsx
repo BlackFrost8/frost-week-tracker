@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DayId } from './types';
 import type { IconId } from './lib/icons';
 import {
@@ -27,7 +27,9 @@ import {
   migrateLocalToCloud,
 } from './lib/storage';
 import { clearLocalPrefs, flushPrefs } from './lib/prefs';
-import { DAY_IDS, completedCount, groupTotals, weekOverallPct, weekTotals } from './lib/week';
+import { DAY_IDS, completionPct, groupTotals, leftCount, weekOverallPct } from './lib/week';
+import { chimeEnabled, playChime } from './lib/chime';
+import { MORNING_HOUR, lastPlannedDay, type HandoverPlan } from './lib/handover';
 import { useToday } from './hooks/useToday';
 import { paintFavicon } from './lib/favicon';
 import { AmbientBackground } from './components/AmbientBackground';
@@ -41,6 +43,7 @@ import { GoalPanel } from './components/GoalPanel';
 import { GroupPanel } from './components/GroupPanel';
 import { AccountDialog } from './components/AccountDialog';
 import { GroupDialog } from './components/GroupDialog';
+import { HandoverDialog } from './components/HandoverDialog';
 import { IntervalDialog } from './components/IntervalDialog';
 import { InfoDialog } from './components/InfoDialog';
 import { PrivacyCurtain } from './components/PrivacyCurtain';
@@ -112,6 +115,7 @@ export default function App() {
   const {
     week,
     previousWeek,
+    previousReady,
     weekStart,
     knownWeeks,
     sync,
@@ -127,6 +131,7 @@ export default function App() {
     placeTask,
     setTaskGroup,
     setMeta,
+    handOver,
     clearChecks,
     applyStandingTasks,
     applyStandingNotes,
@@ -270,6 +275,7 @@ export default function App() {
   // Not `todayISO()` during render: that is right only until midnight, and a
   // tab left focused overnight never re-rendered to notice. See useToday.
   const today = useToday();
+  const morning = useToday(MORNING_HOUR);
   const todayDay = week?.days.find((d) => d.date === today) ?? null;
 
   /**
@@ -305,6 +311,104 @@ export default function App() {
     setSelected(todayId ?? 'mon');
   }, [weekLoaded, weekStart, todayId]);
 
+  /* ── The morning handover ─────────────────────────────────────────────────
+     Offered by itself once a day, and by hand from the day card after that. */
+  const [handover, setHandover] = useState<'offered' | 'asked' | null>(null);
+  const handoverSettledFor = useRef<string | null>(null);
+  const hasToday = todayId !== null;
+  const handedOverToday = prefs.handedOver === today;
+
+  /**
+   * Decided once per day rather than derived on every render.
+   *
+   * The answer depends on whether any earlier day had something on it, and a
+   * first-day user can make that true at any moment by writing a task on
+   * yesterday. Derived, this dialog would have opened over the top of them
+   * mid-sentence. So the question is put once, as the day's data arrives, and
+   * a day with nothing behind it is simply recorded as begun.
+   */
+  useEffect(() => {
+    if (!ready) {
+      // The next list belongs to another session: signing in, signing out.
+      handoverSettledFor.current = null;
+      setHandover(null);
+      return;
+    }
+    if (!week || !hasToday || !previousReady || !tourAsked || tourOpen) return;
+    // Before the morning it is still last night, whatever the date says.
+    if (morning !== today || handoverSettledFor.current === today) return;
+    handoverSettledFor.current = today;
+    if (handedOverToday) return;
+
+    const beenHere =
+      prefs.handedOver !== null ||
+      knownWeeks.some((start) => start < weekStart) ||
+      lastPlannedDay(week, previousWeek, today) !== null;
+    if (beenHere) setHandover('offered');
+    else void updatePrefs({ handedOver: today });
+  }, [
+    ready,
+    week,
+    hasToday,
+    previousReady,
+    previousWeek,
+    tourAsked,
+    tourOpen,
+    morning,
+    today,
+    handedOverToday,
+    prefs.handedOver,
+    knownWeeks,
+    weekStart,
+    updatePrefs,
+  ]);
+
+  /* Another device may have begun today already, and this tab only hears of it
+     a moment after coming back into view. One opened by hand stays open. */
+  useEffect(() => {
+    if (handedOverToday) setHandover((h) => (h === 'offered' ? null : h));
+  }, [handedOverToday]);
+
+  /* Closing it unanswered is an answer, as it is for the tour. It comes back
+     tomorrow, and the card keeps a way in until then. */
+  const closeHandover = useCallback(() => {
+    setHandover(null);
+    void updatePrefs({ handedOver: today });
+  }, [updatePrefs, today]);
+
+  const startDay = (plan: HandoverPlan) => {
+    handOver(plan);
+    closeHandover();
+    if (todayId) setSelected(todayId);
+  };
+
+  const planDay = useCallback(() => setHandover('asked'), []);
+
+  // One dialog at a time; this one waits its turn rather than stacking.
+  const handoverOpen =
+    handover !== null &&
+    hasToday &&
+    !(accountOpen || themeOpen || intervalsOpen || tourOpen || blurred || groupEdit);
+
+  /* ── The end of the day ───────────────────────────────────────────────────
+     Raised by the tick that finishes today, not by watching the counts: those
+     also reach zero when the last open task is deleted or moved away, and when
+     a week finished on another device loads. */
+  const [sealing, setSealing] = useState(false);
+  const sealTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (sealTimer.current) clearTimeout(sealTimer.current);
+    },
+    [],
+  );
+  const sealDay = () => {
+    setSealing(true);
+    if (sealTimer.current) clearTimeout(sealTimer.current);
+    sealTimer.current = setTimeout(() => setSealing(false), 1600);
+    if (chimeEnabled()) playChime();
+  };
+
   useStandingRefile(prefs.defaultTasks, ready && weekLoaded, applyStandingGroups);
   useStandingRefile(
     prefs.defaultTasks,
@@ -329,10 +433,10 @@ export default function App() {
 
      Deliberately outside the `if (!week)` early return below — hooks cannot be
      called conditionally, and the loading state still wants a sane icon. */
-  const weekPct = week ? weekOverallPct(week) : 0;
+  const ringPct = todayDay ? completionPct(todayDay) : week ? weekOverallPct(week) : 0;
   useEffect(() => {
-    paintFavicon(weekPct, theme.spec.accent, theme.spec.primary);
-  }, [weekPct, theme.spec.accent, theme.spec.primary]);
+    paintFavicon(ringPct, theme.spec.accent, theme.spec.primary);
+  }, [ringPct, theme.spec.accent, theme.spec.primary]);
 
   /**
    * Everything this account left on this device goes with it.
@@ -458,16 +562,14 @@ export default function App() {
   }
 
   const selectedDay = week.days.find((d) => d.id === selected) ?? week.days[0];
-  const doneToday = todayDay ? completedCount(todayDay) : 0;
-
-  /* Last week's score, or null when there is nothing honest to say — no
-     previous week at all, or one that was never planned. A week is only
-     persisted once it is edited, so "no previous week" is common and normal. */
-  const previousPct =
-    previousWeek && weekTotals(previousWeek).total > 0 ? weekOverallPct(previousWeek) : null;
 
   const handlers = {
-    onToggle: (taskId: string) => toggleTask(selectedDay.id, taskId),
+    onToggle: (taskId: string) => {
+      const task = selectedDay.tasks.find((t) => t.id === taskId);
+      if (selectedDay.date === today && task && !task.done && leftCount(selectedDay) === 1)
+        sealDay();
+      toggleTask(selectedDay.id, taskId);
+    },
     onLabelChange: (taskId: string, label: string) =>
       setTaskLabel(selectedDay.id, taskId, label),
     onDelete: (taskId: string) => removeTask(selectedDay.id, taskId),
@@ -619,6 +721,9 @@ export default function App() {
               <DayCard
                 day={selectedDay}
                 isToday={selectedDay.date === today}
+                onPlanDay={planDay}
+                sealing={sealing}
+                reward={week.reward}
                 {...handlers}
               />
             </div>
@@ -632,12 +737,7 @@ export default function App() {
                 Below `md` this is still one column, and the card is still
                 first, so nothing about the phone order changes. */}
             <div className="flex flex-col gap-6 md:col-start-2 md:row-start-1 xl:col-start-1 xl:row-start-1">
-              <HeroPanel week={week} previousPct={previousPct} />
-              {todayDay && (
-                <p className="text-center font-mono text-sm text-frost-text-dim">
-                  <span className="text-frost-cyan-200">+{doneToday}</span> today
-                </p>
-              )}
+              <HeroPanel week={week} today={today} previousWeek={previousWeek} />
               {/* 24px of gap plus 24px here — the block-to-block step, so the
                   curve reads as its own panel rather than as the ring's label. */}
               <div className="mt-6">
@@ -719,6 +819,15 @@ export default function App() {
         intervalCount={prefs.intervals.length}
         onToggleIntervals={toggleIntervals}
         onEditIntervals={editIntervals}
+      />
+
+      <HandoverDialog
+        open={handoverOpen}
+        onClose={closeHandover}
+        onStart={startDay}
+        week={week}
+        previousWeek={previousWeek}
+        today={today}
       />
 
       <IntervalDialog

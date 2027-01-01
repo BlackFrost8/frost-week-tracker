@@ -30,6 +30,12 @@ To sync across devices, follow **Sign in with Google** below.
 - **Click anywhere on a task row** to check it off; it strikes through and dims
 - **Hover a row** for edit (✎) and delete (×). Emptying a task's text removes the row
 - **A single `+ add task`** per day. New rows focus immediately, so you can just type
+- **The first open of each day hands it over** — how the last day went, what was left
+  over (send each to today, another day, or let it go), and up to three things that
+  matter today. Nothing rolls over by itself
+- **The ring is today's**, with the week counted under it, so planning ahead never
+  lowers it. Finishing the last task draws a line under the day; an optional sound is in
+  settings
 - **Completed / Left** counters, always derived from the checkboxes so they can't drift
 - **Weekly Focus / Reward / Affirmation** panel with Save + Clear
 - **Week selector** — arrows, a dropdown of every saved week, and a "today" jump.

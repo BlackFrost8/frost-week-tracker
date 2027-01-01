@@ -19,6 +19,16 @@ const SECTIONS: { title: string; items: string[] }[] = [
     ],
   },
   {
+    title: 'Starting and ending the day',
+    items: [
+      'The first time you open the app each day, it shows how the last one went and what was left over. Send each task to today or another day, or let it go.',
+      'Then pick up to three things that matter today. They go to the top of the list.',
+      'A task you carried or let go stays on its own day, faded, so that day keeps its real score.',
+      '"plan the day" on today’s card opens the same screen again.',
+      'Ticking the last task finishes the day. Settings can add a sound to it.',
+    ],
+  },
+  {
     title: 'Tasks',
     items: [
       'Add a task with "+ add task". Enter saves it, Escape cancels it.',
@@ -75,7 +85,8 @@ const SECTIONS: { title: string; items: string[] }[] = [
     title: 'This week',
     items: [
       'Set a focus, a reward and an affirmation in the side panel.',
-      'The ring shows how much of the week is done. The curve shows your pace.',
+      'The ring shows how much of today is done, with the week counted underneath. On any other week it shows that whole week.',
+      'The curve sets what you have done against what has come due. Planning ahead never puts you behind.',
       '"clear checks" unticks everything and keeps the text.',
     ],
   },
@@ -94,6 +105,7 @@ const SECTIONS: { title: string; items: string[] }[] = [
       'Pick one of the five themes, or set your own two colours.',
       'Rename the app, and the name replaces the wordmark in the corner.',
       'Switch intervals on or off, and edit their list.',
+      'Turn on a sound for the moment the day is finished.',
     ],
   },
   {

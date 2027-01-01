@@ -20,6 +20,8 @@ const task = (id: string, label: string, done = false, groupId: string | null = 
   done,
   groupId,
   intervalId: null,
+  top: false,
+  settled: null,
 });
 
 function weekWith(monday: Task[]): Week {

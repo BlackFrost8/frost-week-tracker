@@ -1,4 +1,4 @@
-import type { Day, DayId, Note, Task, Week } from '../types';
+import type { Day, DayId, Note, Settled, Task, Week } from '../types';
 import type { StandingNote, StandingTask } from './prefs';
 
 export const DAY_IDS: DayId[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
@@ -112,13 +112,17 @@ export function formatLongDate(iso: string): string {
  * task` button appends the one blank row that is being typed into.
  */
 function makeTasks(starter: StandingTask[]): Task[] {
-  return starter.map((t) => ({
-    id: uid(),
-    label: t.label,
-    done: false,
-    groupId: t.groupId,
-    intervalId: t.intervalId,
-  }));
+  return starter.map((t) => makeTask(t.label, t.groupId, t.intervalId));
+}
+
+/** A fresh, unticked task. The one place a new task's shape is written down. */
+export function makeTask(
+  label: string,
+  groupId: string | null = null,
+  intervalId: string | null = null,
+  id: string = uid(),
+): Task {
+  return { id, label, done: false, groupId, intervalId, top: false, settled: null };
 }
 
 function makeNotes(starter: StandingNote[]): Note[] {
@@ -208,14 +212,17 @@ export function completionPct(day: Day): number {
   return Math.round((completedCount(day) / total) * 100);
 }
 
+/**
+ * Whether anything is still being asked of this task: not once it was let go,
+ * nor once it was carried to a later day. Ticking it after all brings it back.
+ */
+export function isOwed(task: Task): boolean {
+  return task.label.trim() !== '' && (task.done || !task.settled);
+}
+
 /** Total done / total tasks across the whole week — "it feels more earned". */
 export function weekOverallPct(week: Week): number {
-  let done = 0;
-  let total = 0;
-  for (const day of week.days) {
-    done += completedCount(day);
-    total += totalCount(day);
-  }
+  const { done, total } = weekTotals(week);
   if (total === 0) return 0;
   return Math.round((done / total) * 100);
 }
@@ -233,14 +240,40 @@ export function weekCumulative(week: Week): number[] {
   });
 }
 
+/** Running total of what each day asks for, Monday first. `weekCumulative`'s other half. */
+export function weekDue(week: Week): number[] {
+  let running = 0;
+  return week.days.map((day) => {
+    running += day.tasks.filter(isOwed).length;
+    return running;
+  });
+}
+
+/**
+ * How far ahead of the week you are, in whole tasks: negative is behind.
+ *
+ * Measured against what has actually come due. Only days already over can put
+ * you behind, and only work beyond today's own list can put you ahead, so
+ * today's tasks are neither until the day is out. This used to spread every
+ * task in the week evenly across seven days, which meant writing twelve things
+ * down for Friday made you "behind" on Tuesday: planning was punished.
+ */
+export function weekDrift(week: Week, today: string): number {
+  const due = weekDue(week);
+  const at = week.days.findIndex((d) => d.date === today);
+  const { done } = weekTotals(week);
+  const over = at > 0 ? due[at - 1] : 0;
+  const byTonight = at >= 0 ? due[at] : due[due.length - 1];
+  if (done < over) return done - over;
+  if (done > byTonight) return done - byTonight;
+  return 0;
+}
+
 export function weekTotals(week: Week): { done: number; total: number } {
-  let done = 0;
-  let total = 0;
-  for (const day of week.days) {
-    done += completedCount(day);
-    total += totalCount(day);
-  }
-  return { done, total };
+  // A carried task is counted on the day it was carried to. Counting both
+  // would leave a week that could never be finished.
+  const counted = week.days.flatMap(realTasks).filter((t) => t.done || t.settled !== 'carried');
+  return { done: counted.filter((t) => t.done).length, total: counted.length };
 }
 
 /** One task, plus the day it sits on — what the group panel actually shows. */
@@ -258,7 +291,7 @@ export function groupTasks(week: Week, groupId: string): GroupedTask[] {
   const found: GroupedTask[] = [];
   for (const day of week.days) {
     for (const task of day.tasks) {
-      if (task.groupId === groupId && task.label.trim() !== '') found.push({ day, task });
+      if (task.groupId === groupId && isOwed(task)) found.push({ day, task });
     }
   }
   return found;
@@ -326,7 +359,8 @@ export function groupTotals(week: Week, groupId: string): { done: number; total:
    from "added over here". It errs towards keeping work: a task deleted on one
    side may come back, but a task written on either side is never lost. */
 
-const labelKey = (label: string) => label.trim().toLowerCase();
+/** How two tasks written at different times are recognised as the same one. */
+export const labelKey = (label: string) => label.trim().toLowerCase();
 
 /**
  * `primary`, plus anything only `secondary` has.
@@ -350,17 +384,22 @@ export function mergeWeeks(primary: Week, secondary: Week): Week {
     const byId = new Map(other.tasks.map((t) => [t.id, t]));
     const byLabel = new Map(other.tasks.map((t) => [labelKey(t.label), t]));
     const matched = new Set<string>();
+    const picked = day.tasks.some((t) => t.top);
     let dayChanged = false;
 
     const tasks = day.tasks.map((task) => {
       const twin = byId.get(task.id) ?? byLabel.get(labelKey(task.label));
       if (!twin) return task;
       matched.add(twin.id);
-      if (twin.done && !task.done) {
-        dayChanged = true;
-        return { ...task, done: true };
-      }
-      return task;
+      const done = task.done || twin.done;
+      // Settled on either side is settled: the handover was answered once.
+      const settled = task.settled ?? twin.settled;
+      // Picks are only borrowed by a side that made none. Two different sets
+      // of three would otherwise add up to six.
+      const top = picked ? task.top : twin.top;
+      if (done === task.done && settled === task.settled && top === task.top) return task;
+      dayChanged = true;
+      return { ...task, done, settled, top };
     });
 
     const have = new Set(tasks.map((t) => labelKey(t.label)));
@@ -400,6 +439,8 @@ export function mergeWeeks(primary: Week, secondary: Week): Week {
    from an older schema, hand-edited, or truncated. Normalise it into a
    well-formed Week rather than letting a bad shape crash the render. */
 
+const SETTLED: Settled[] = ['carried', 'let-go'];
+
 export function normalizeWeek(raw: unknown, weekStart: string): Week {
   const base = createWeek(weekStart);
   if (typeof raw !== 'object' || raw === null) return base;
@@ -427,6 +468,9 @@ export function normalizeWeek(raw: unknown, weekStart: string): Week {
             groupId: typeof t.groupId === 'string' && t.groupId ? t.groupId : null,
             // Tasks saved before intervals existed have no such field.
             intervalId: typeof t.intervalId === 'string' && t.intervalId ? t.intervalId : null,
+            // Nor have tasks saved before the morning handover.
+            top: t.top === true,
+            settled: SETTLED.find((s) => s === t.settled) ?? null,
           }))
           .filter((t) => t.label.trim() !== '')
       : [];

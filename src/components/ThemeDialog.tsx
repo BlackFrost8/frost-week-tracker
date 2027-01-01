@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { MAX_THEME_NAME, PRESETS } from '../lib/theme';
+import { chimeEnabled, playChime, setChimeEnabled } from '../lib/chime';
 import { useDialog } from '../hooks/useDialog';
 import type { useTheme } from '../hooks/useTheme';
+import { Switch } from './Switch';
 
 /** The hook lives in App, not here: the wordmark in the header renders the
     theme's name, so both need the same instance of that state. */
@@ -36,34 +38,9 @@ function IntervalSettings({
     <div data-tour="interval-settings" className="frost-divider mt-7 flex flex-col gap-3 pt-6">
       <span className="text-xs text-frost-cyan-500">intervals</span>
 
-      <button
-        type="button"
-        role="switch"
-        aria-checked={on}
-        onClick={() => onToggle(!on)}
-        className="flex items-center justify-between gap-4 text-left"
-      >
-        <span className="text-sm text-frost-text-dim">
-          Divide the to-do list into parts of the day
-        </span>
-        <span
-          className="relative h-5 w-9 shrink-0 rounded-full transition-colors duration-150"
-          style={{
-            backgroundColor: on
-              ? 'var(--color-frost-cyan-200)'
-              : 'rgb(var(--frost-accent-rgb) / 0.14)',
-          }}
-          aria-hidden="true"
-        >
-          <span
-            className="absolute top-0.5 h-4 w-4 rounded-full transition-[left] duration-150"
-            style={{
-              left: on ? 'calc(100% - 1.125rem)' : '0.125rem',
-              backgroundColor: on ? 'var(--frost-on-accent)' : 'var(--color-frost-text-dim)',
-            }}
-          />
-        </span>
-      </button>
+      <Switch on={on} onToggle={onToggle}>
+        Divide the to-do list into parts of the day
+      </Switch>
 
       {on && (
         <button
@@ -75,6 +52,27 @@ function IntervalSettings({
           {count === 0 ? 'add intervals' : `edit intervals · ${count}`}
         </button>
       )}
+    </div>
+  );
+}
+
+/** Turning it on plays it once: the only honest description of a sound. */
+function DayEndSettings() {
+  const [on, setOn] = useState(chimeEnabled);
+  const toggle = (next: boolean) => {
+    setOn(next);
+    setChimeEnabled(next);
+    if (next) playChime();
+  };
+  return (
+    <div className="frost-divider mt-7 flex flex-col gap-3 pt-6">
+      <span className="text-xs text-frost-cyan-500">end of the day</span>
+      <Switch on={on} onToggle={toggle}>
+        Play a sound when today’s last task is ticked
+      </Switch>
+      <p className="text-xs text-frost-text-faint">
+        On this device only. Android phones vibrate as well.
+      </p>
     </div>
   );
 }
@@ -268,6 +266,8 @@ export function ThemeDialog({
           onToggle={onToggleIntervals}
           onEdit={onEditIntervals}
         />
+
+        <DayEndSettings />
 
         <button
           type="button"

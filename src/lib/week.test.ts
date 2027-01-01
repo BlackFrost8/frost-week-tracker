@@ -8,6 +8,8 @@ const task = (id: string, label: string, done = false): Task => ({
   done,
   groupId: null,
   intervalId: null,
+  top: false,
+  settled: null,
 });
 
 function weekWith(monday: Task[], extra: Partial<Week> = {}): Week {

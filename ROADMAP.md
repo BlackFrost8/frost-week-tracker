@@ -152,7 +152,7 @@ thin but consistent:
 
 | Ask | Status here | Note |
 | --- | --- | --- |
-| Move unfinished tasks forward | Partial: within the same week only (`moveTask`) | Users want it **controllable, not automatic**. The loudest complaint about rollover is that it makes you feel permanently behind. Add an end-of-week "carry these 4 into next week?" with per-task choice, plus "move to next week" in the day menu. Don't roll over automatically. |
+| Move unfinished tasks forward | ✅ Morning handover (`lib/handover.ts`), including across Monday. Still missing: "move to next week" in the day menu | Users want it **controllable, not automatic**. The loudest complaint about rollover is that it makes you feel permanently behind. Add an end-of-week "carry these 4 into next week?" with per-task choice, plus "move to next week" in the day menu. Don't roll over automatically. |
 | Recurring tasks | Partial: standing tasks repeat weekly on chosen weekdays | Missing: every-other-week, monthly, and date-specific ("every 1st"). |
 | Reorder tasks | Missing | Keyboard (Alt+↑/↓) and drag-and-drop. |
 | Undo | Missing | Delete is one tap on a phone, with no way back. A 5-second "undo" toast covers delete, clear checks and move. |

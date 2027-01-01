@@ -150,6 +150,13 @@ export type Prefs = {
    * them — they simply read as one list while it is off.
    */
   intervalsOn: boolean;
+  /**
+   * The last date (YYYY-MM-DD) the morning handover was answered or closed.
+   *
+   * On the account, so a day begun on the Chromebook does not ask to be begun
+   * again on the PC.
+   */
+  handedOver: string | null;
 };
 
 export const EMPTY_PREFS: Prefs = {
@@ -161,6 +168,7 @@ export const EMPTY_PREFS: Prefs = {
   tourDone: false,
   intervals: [],
   intervalsOn: false,
+  handedOver: null,
 };
 
 const everyDay = (): DayId[] => [...DAY_IDS];
@@ -405,6 +413,10 @@ function normalise(raw: unknown): Prefs {
     tourDone: r.tourDone === true,
     intervals,
     intervalsOn: r.intervalsOn === true,
+    handedOver:
+      typeof r.handedOver === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.handedOver)
+        ? r.handedOver
+        : null,
   };
 }
 
@@ -428,7 +440,7 @@ function writeLocal(uid: string | null, prefs: Prefs): void {
 const prefsDoc = (uid: string) => doc(db!, 'users', uid, 'settings', 'prefs');
 
 /* ── Sync bookkeeping ──────────────────────────────────────────────────────
-   Prefs are eight unrelated fields sharing one document, and they are synced
+   Prefs are nine unrelated fields sharing one document, and they are synced
    field by field.
 
    They used to be written as one whole document from whatever this tab had
@@ -454,6 +466,7 @@ const FIELDS: PrefsField[] = [
   'tourDone',
   'intervals',
   'intervalsOn',
+  'handedOver',
 ];
 
 type Stamps = Partial<Record<PrefsField, string>>;
@@ -500,7 +513,8 @@ function hasContent(prefs: Prefs): boolean {
     prefs.avatar !== null ||
     prefs.tourDone ||
     prefs.intervals.length > 0 ||
-    prefs.intervalsOn
+    prefs.intervalsOn ||
+    prefs.handedOver !== null
   );
 }
 
@@ -539,6 +553,11 @@ export function mergePrefs(primary: Prefs, secondary: Prefs): Prefs {
     tourDone: primary.tourDone || secondary.tourDone,
     intervals: mergeList(primary.intervals, secondary.intervals, (i) => i.id, MAX_INTERVALS),
     intervalsOn: primary.intervalsOn || secondary.intervalsOn,
+    // The later of the two. ISO dates compare correctly as text.
+    handedOver:
+      (secondary.handedOver ?? '') > (primary.handedOver ?? '')
+        ? secondary.handedOver
+        : primary.handedOver,
   };
 }
 

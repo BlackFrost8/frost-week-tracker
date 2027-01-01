@@ -70,6 +70,11 @@ export function TaskRow({
   const rowRef = useRef<HTMLDivElement>(null);
 
   const group = groupById(groups, task.groupId);
+  /* Two quiet states, and neither matters once the task is ticked: one of the
+     things today is for, and one that is no longer being asked for. */
+  const matters = task.top && !task.done && !task.settled;
+  const settled =
+    task.done || !task.settled ? null : task.settled === 'carried' ? 'moved to another day' : 'let go';
 
   // A one-shot pop when the box becomes checked. Checking a task is the core
   // verb of the app and used to produce less feedback than saving the metadata
@@ -179,7 +184,14 @@ export function TaskRow({
         type="button"
         role="checkbox"
         aria-checked={task.done}
-        aria-label={group ? `${task.label} — ${group.name}` : task.label}
+        aria-label={[
+          task.label,
+          group?.name,
+          matters && 'matters today',
+          settled,
+        ]
+          .filter(Boolean)
+          .join(' — ')}
         onClick={(e) => {
           e.stopPropagation();
           onToggle();
@@ -223,9 +235,15 @@ export function TaskRow({
       <span className="flex min-w-0 flex-1 items-center gap-2">
         <span
           className={`min-w-0 text-sm [overflow-wrap:anywhere] transition-colors duration-150 sm:truncate ${
-            task.done ? 'text-frost-text-faint line-through' : 'text-frost-text'
+            task.done
+              ? 'text-frost-text-faint line-through'
+              : settled
+                ? 'text-frost-text-faint'
+                : matters
+                  ? 'font-medium text-frost-text'
+                  : 'text-frost-text'
           }`}
-          title={task.label}
+          title={settled ? `${task.label} (${settled})` : task.label}
         >
           {task.label}
         </span>
