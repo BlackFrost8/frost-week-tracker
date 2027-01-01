@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { DayId, Task, Week } from '../types';
 import {
+  MAX_PICKS,
   applyHandover,
   lastPlannedDay,
   leftovers,
+  openingOf,
   settle,
   type HandoverPlan,
 } from './handover';
@@ -185,6 +187,23 @@ describe('weekDrift', () => {
   });
 });
 
+describe('openingOf', () => {
+  const empty = weekOf(WEEK, {});
+
+  it('waits for the saved weeks before calling this a first day', () => {
+    expect(openingOf(empty, null, WED, null, null)).toBe('wait');
+    expect(openingOf(empty, null, WED, null, ['2026-11-09'])).toBe('offer');
+    expect(openingOf(empty, null, WED, null, [])).toBe('begin');
+    // This week's own document is not a past.
+    expect(openingOf(empty, null, WED, null, [WEEK])).toBe('begin');
+  });
+
+  it('does not wait when the answer is already known', () => {
+    expect(openingOf(empty, null, WED, TUE, null)).toBe('offer');
+    expect(openingOf(weekOf(WEEK, { tue: [t('a')] }), null, WED, null, null)).toBe('offer');
+  });
+});
+
 describe('merging two devices after a handover', () => {
   it('keeps what one settled, and borrows picks only when it has none', () => {
     const mine = weekOf(WEEK, { tue: [t('essay')], wed: [t('a'), t('b')] });
@@ -198,5 +217,15 @@ describe('merging two devices after a handover', () => {
 
     const picky = weekOf(WEEK, { wed: [t('a'), t('b', { top: true })] });
     expect(day(mergeWeeks(picky, theirs), 'wed').tasks.map((x) => x.top)).toEqual([false, true]);
+  });
+
+  it('never ends with more picks than one handover allows', () => {
+    const top = { top: true };
+    const mine = weekOf(WEEK, { wed: [t('a', top), t('b', top), t('c', top)] });
+    const theirs = weekOf(WEEK, { wed: [t('d', top), t('e')] });
+    const merged = day(mergeWeeks(mine, theirs), 'wed').tasks;
+    // The other device's task is kept. Only its claim to matter most is not.
+    expect(merged.map((x) => x.label)).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(merged.filter((x) => x.top)).toHaveLength(MAX_PICKS);
   });
 });

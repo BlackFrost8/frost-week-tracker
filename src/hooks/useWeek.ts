@@ -187,6 +187,8 @@ export function useWeek(
   /** The week `previousWeek` was last answered for: null and "not asked yet" differ. */
   const [previousFor, setPreviousFor] = useState<string | null>(null);
   const [knownWeeks, setKnownWeeks] = useState<string[]>([]);
+  /** The store `knownWeeks` was last listed from: empty and "not asked yet" differ. */
+  const [listedFrom, setListedFrom] = useState<WeekStore | null>(null);
   const [loading, setLoading] = useState(true);
   const [sync, setSync] = useState<SyncState>('idle');
   const [error, setError] = useState<string | null>(null);
@@ -370,15 +372,21 @@ export function useWeek(
   }, [weekStart, ready, store, reloadToken]);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready) {
+      setListedFrom(null);
+      return;
+    }
     let active = true;
-    storeRef.current
+    store
       .listWeekStarts()
       .then((list) => {
         if (active) setKnownWeeks(list);
       })
       .catch(() => {
         /* Non-fatal: the selector just falls back to the current week. */
+      })
+      .finally(() => {
+        if (active) setListedFrom(store);
       });
     return () => {
       active = false;
@@ -873,6 +881,8 @@ export function useWeek(
     previousReady: previousFor === weekStart,
     weekStart,
     knownWeeks,
+    /** False until the saved weeks have been listed, or listing them failed. */
+    knownWeeksReady: listedFrom === store,
     loading,
     sync,
     error,

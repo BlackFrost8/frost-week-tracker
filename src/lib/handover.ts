@@ -54,6 +54,27 @@ export function lastPlannedDay(
 }
 
 /**
+ * Whether today's handover opens by itself: 'offer' it, 'begin' the day
+ * without one because there is nothing behind it, or 'wait'.
+ *
+ * `savedWeeks` is null until the list of them has arrived. Only someone with
+ * no handover on record and nothing planned lately has to wait for it. For
+ * them it is the difference between a first day and a return after weeks away,
+ * and answering early would greet the second as though it were the first.
+ */
+export function openingOf(
+  week: Week,
+  previousWeek: Week | null,
+  today: string,
+  handedOver: string | null,
+  savedWeeks: string[] | null,
+): 'offer' | 'begin' | 'wait' {
+  if (handedOver !== null || lastPlannedDay(week, previousWeek, today) !== null) return 'offer';
+  if (savedWeeks === null) return 'wait';
+  return savedWeeks.some((start) => start < week.weekStart) ? 'offer' : 'begin';
+}
+
+/**
  * Everything from the last week still waiting for an answer, newest first.
  *
  * One entry per task, however many days it was missed on, and its newest copy

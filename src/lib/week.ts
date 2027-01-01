@@ -407,7 +407,9 @@ export function mergeWeeks(primary: Week, secondary: Week): Week {
       if (matched.has(task.id) || have.has(labelKey(task.label))) continue;
       if (task.label.trim() === '') continue;
       have.add(labelKey(task.label));
-      tasks.push(task);
+      // The same rule as above: a day that has its own picks takes the task
+      // and not its mark.
+      tasks.push(picked && task.top ? { ...task, top: false } : task);
       dayChanged = true;
     }
 

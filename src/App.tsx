@@ -29,7 +29,7 @@ import {
 import { clearLocalPrefs, flushPrefs } from './lib/prefs';
 import { DAY_IDS, completionPct, groupTotals, leftCount, weekOverallPct } from './lib/week';
 import { chimeEnabled, playChime } from './lib/chime';
-import { MORNING_HOUR, lastPlannedDay, type HandoverPlan } from './lib/handover';
+import { MORNING_HOUR, openingOf, type HandoverPlan } from './lib/handover';
 import { useToday } from './hooks/useToday';
 import { paintFavicon } from './lib/favicon';
 import { AmbientBackground } from './components/AmbientBackground';
@@ -118,6 +118,7 @@ export default function App() {
     previousReady,
     weekStart,
     knownWeeks,
+    knownWeeksReady,
     sync,
     error,
     loadError,
@@ -337,14 +338,13 @@ export default function App() {
     if (!week || !hasToday || !previousReady || !tourAsked || tourOpen) return;
     // Before the morning it is still last night, whatever the date says.
     if (morning !== today || handoverSettledFor.current === today) return;
+    const saved = knownWeeksReady ? knownWeeks : null;
+    const opening = openingOf(week, previousWeek, today, prefs.handedOver, saved);
+    if (opening === 'wait') return;
     handoverSettledFor.current = today;
     if (handedOverToday) return;
 
-    const beenHere =
-      prefs.handedOver !== null ||
-      knownWeeks.some((start) => start < weekStart) ||
-      lastPlannedDay(week, previousWeek, today) !== null;
-    if (beenHere) setHandover('offered');
+    if (opening === 'offer') setHandover('offered');
     else void updatePrefs({ handedOver: today });
   }, [
     ready,
@@ -359,7 +359,7 @@ export default function App() {
     handedOverToday,
     prefs.handedOver,
     knownWeeks,
-    weekStart,
+    knownWeeksReady,
     updatePrefs,
   ]);
 

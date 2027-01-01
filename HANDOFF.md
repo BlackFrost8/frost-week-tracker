@@ -601,6 +601,9 @@ The 16 borders are 5 checkbox squares + 8 hairline dividers + 3 input underlines
     not ask again, and is decided once in an effect rather than derived: a
     first-day user can give themselves a "yesterday" at any moment, and the
     dialog would have opened over them mid-sentence.
+    The one thing it waits for is the list of saved weeks (`openingOf`): on
+    the cloud that arrives last, and deciding without it took someone back
+    after weeks away for a brand-new user and skipped their handover.
 50. **A carried task is copied, and the original marked `settled`.** Moving it
     would turn yesterday's 3/6 into a perfect 3/3. `'carried'` leaves the
     week's totals, because it is counted where it went; `'let-go'` stays in
