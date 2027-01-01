@@ -21,7 +21,8 @@ export function ProgressRing({ percent, size, strokeWidth, variant = 'quiet' }: 
       width={size}
       height={size}
       viewBox={`0 0 ${size} ${size}`}
-      className="-rotate-90"
+      // Visible, or the hero's glow is cut off square at the edge of this box.
+      className="-rotate-90 overflow-visible"
       aria-hidden="true"
     >
       {/* Only one hero ring exists, so this id can't collide. The three palette

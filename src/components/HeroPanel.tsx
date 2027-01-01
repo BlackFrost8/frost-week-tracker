@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Week } from '../types';
-import { weekOverallPct, weekTotals } from '../lib/week';
+import { completedCount, completionPct, totalCount, weekOverallPct, weekTotals } from '../lib/week';
 import { ProgressRing } from './ProgressRing';
 
 /**
@@ -18,10 +18,35 @@ import { ProgressRing } from './ProgressRing';
  * glow, but on an Operate surface it was winning the squint test against the
  * checkboxes — the visitor's actual job — from the far side of the screen.
  * Signature and dominant are separable; this is the signature.
+ *
+ * It measures today. It used to measure the week, which made it a number that
+ * fell every time you wrote something down: finish three of three, plan twelve
+ * for Friday, and 100% became 20%. Today can actually be finished today. The
+ * week sits underneath as a plain count, and a week without today in it still
+ * gets the whole ring, since there the week is the only question.
  */
-export function HeroPanel({ week, previousPct }: { week: Week; previousPct: number | null }) {
-  const pct = weekOverallPct(week);
-  const { done, total } = weekTotals(week);
+export function HeroPanel({
+  week,
+  today,
+  previousWeek,
+}: {
+  week: Week;
+  /** Today, as an ISO date. */
+  today: string;
+  previousWeek: Week | null;
+}) {
+  const day = week.days.find((d) => d.date === today) ?? null;
+  const totals = weekTotals(week);
+  const pct = day ? completionPct(day) : weekOverallPct(week);
+  const done = day ? completedCount(day) : totals.done;
+  const total = day ? totalCount(day) : totals.total;
+  // An empty day is not a failed one, so it gets a dash and not a 0%.
+  const unplanned = day !== null && total === 0;
+
+  // Counts, like the line above them, and nothing at all when there is no
+  // previous week or nobody planned one: a bare "0 of 0" would report a week
+  // that never happened as a week that was failed.
+  const last = previousWeek ? weekTotals(previousWeek) : null;
 
   // A one-shot reaction when the number actually climbs, so finishing a task
   // registers somewhere other than the checkbox you just clicked.
@@ -38,30 +63,48 @@ export function HeroPanel({ week, previousPct }: { week: Week; previousPct: numb
   }, [pct]);
 
   return (
-    <section className="flex flex-col items-center" aria-label={`Week progress: ${pct}% complete`}>
+    <section
+      className="flex flex-col items-center"
+      aria-label={
+        unplanned
+          ? 'Nothing planned today'
+          : `${day ? 'Today' : 'Week'} progress: ${pct}% complete`
+      }
+    >
       <div className="relative grid place-items-center">
         <ProgressRing percent={pct} size={176} strokeWidth={10} variant="hero" />
 
         <div className={`absolute flex flex-col items-center ${ticking ? 'frost-hero-tick' : ''}`}>
           <span className="frost-hero-text font-display text-5xl leading-none tracking-tight text-frost-cyan-200">
-            {pct}
-            <span className="ml-0.5 align-top text-lg text-frost-cyan-300">%</span>
+            {unplanned ? (
+              '–'
+            ) : (
+              <>
+                {pct}
+                <span className="ml-0.5 align-top text-lg text-frost-cyan-300">%</span>
+              </>
+            )}
           </span>
-          <span className="mt-3 font-mono text-sm tabular-nums text-frost-text-dim">
-            {done} / {total}
-          </span>
+          {!unplanned && (
+            <span className="mt-3 font-mono text-sm tabular-nums text-frost-text-dim">
+              {done} / {total}
+            </span>
+          )}
         </div>
       </div>
 
-      <p className="mt-5 text-sm text-frost-text-dim">tasks done this week</p>
+      <p className="mt-5 text-sm text-frost-text-dim">
+        {!day ? 'tasks done this week' : unplanned ? 'nothing planned today' : 'done today'}
+      </p>
 
-      {/* One number, and only when it means something.
-          `null` covers both a first-ever week and a week nobody planned — a
-          bare "0%" there would report a week that never happened as a week
-          that was failed. */}
-      {previousPct !== null && (
-        <p className="mt-1 font-mono text-xs text-frost-text-faint">
-          last week {previousPct}%
+      {day && totals.total > 0 && (
+        <p className="mt-2 font-mono text-sm tabular-nums text-frost-text-dim">
+          this week {totals.done} of {totals.total}
+        </p>
+      )}
+      {last && last.total > 0 && (
+        <p className="mt-1 font-mono text-xs tabular-nums text-frost-text-faint">
+          {day ? 'last week' : 'the week before'} {last.done} of {last.total}
         </p>
       )}
     </section>

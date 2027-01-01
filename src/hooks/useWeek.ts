@@ -8,10 +8,12 @@ import {
   createWeek,
   currentWeekStart,
   fromISODate,
+  makeTask,
   mondayOf,
   standingFor,
   uid,
 } from '../lib/week';
+import { answersByLabel, applyHandover, settle, type HandoverPlan } from '../lib/handover';
 import { useToday } from './useToday';
 
 const SAVE_DEBOUNCE_MS = 300;
@@ -182,6 +184,8 @@ export function useWeek(
   const [weekStart, setWeekStartRaw] = useState<string>(currentWeekStart);
   const [week, setWeek] = useState<Week | null>(null);
   const [previousWeek, setPreviousWeek] = useState<Week | null>(null);
+  /** The week `previousWeek` was last answered for: null and "not asked yet" differ. */
+  const [previousFor, setPreviousFor] = useState<string | null>(null);
   const [knownWeeks, setKnownWeeks] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [sync, setSync] = useState<SyncState>('idle');
@@ -345,6 +349,7 @@ export function useWeek(
   useEffect(() => {
     if (!ready) {
       setPreviousWeek(null);
+      setPreviousFor(null);
       return;
     }
     let active = true;
@@ -355,6 +360,9 @@ export function useWeek(
       })
       .catch(() => {
         if (active) setPreviousWeek(null);
+      })
+      .finally(() => {
+        if (active) setPreviousFor(weekStart);
       });
     return () => {
       active = false;
@@ -505,9 +513,9 @@ export function useWeek(
       groupId: string | null = null,
       intervalId: string | null = null,
     ) => {
-      const id = uid();
-      mapDay(dayId, (tasks) => [...tasks, { id, label, done: false, groupId, intervalId }]);
-      return id;
+      const task = makeTask(label, groupId, intervalId);
+      mapDay(dayId, (tasks) => [...tasks, task]);
+      return task.id;
     },
     [mapDay],
   );
@@ -626,12 +634,43 @@ export function useWeek(
             if (d.id === fromDayId) return { ...d, tasks: d.tasks.filter((t) => t.id !== taskId) };
             // Appended rather than inserted: the end of a day's list is where
             // everything else you add to it goes.
-            if (d.id === toDayId) return { ...d, tasks: [...d.tasks, task] };
+            // What it meant to the day it left stays behind with that day.
+            if (d.id === toDayId)
+              return { ...d, tasks: [...d.tasks, { ...task, top: false, settled: null }] };
             return d;
           }),
         };
       }),
     [mutate],
+  );
+
+  /**
+   * Carries out a morning handover (`lib/handover.ts`) in one save.
+   *
+   * Last week's own document is touched only to mark what was answered as
+   * settled, so its tasks are not asked about again. It is read afresh rather
+   * than taken from `previousWeek`, which may be as old as the tab.
+   */
+  const handOver = useCallback(
+    (plan: HandoverPlan) => {
+      const last = previousWeek;
+      mutate((w) => applyHandover(w, last, plan));
+
+      const answers = answersByLabel(plan);
+      if (!last || answers.size === 0) return;
+      void (async () => {
+        try {
+          const fresh = (await storeRef.current.loadWeek(last.weekStart)) ?? last;
+          const next = settle(fresh, answers, plan.date);
+          if (next === fresh) return;
+          setPreviousWeek(next);
+          await storeRef.current.saveWeek(next);
+        } catch {
+          /* Offline. `saveWeek` has kept it locally and flagged it for retry. */
+        }
+      })();
+    },
+    [mutate, previousWeek],
   );
 
   const setMeta = useCallback(
@@ -668,13 +707,7 @@ export function useWeek(
           const missing = standingFor(standing, day.id)
             .map((t) => ({ ...t, label: t.label.trim() }))
             .filter((t) => t.label && !have.has(t.label.toLowerCase()))
-            .map((t) => ({
-              id: uid(),
-              label: t.label,
-              done: false,
-              groupId: t.groupId,
-              intervalId: t.intervalId,
-            }));
+            .map((t) => makeTask(t.label, t.groupId, t.intervalId));
           if (!missing.length && existing.every((t, i) => t === day.tasks[i])) return day;
           changed = true;
           return { ...day, tasks: [...existing, ...missing] };
@@ -836,6 +869,8 @@ export function useWeek(
   return {
     week,
     previousWeek,
+    /** False until last week has been looked for, found or not. */
+    previousReady: previousFor === weekStart,
     weekStart,
     knownWeeks,
     loading,
@@ -852,6 +887,7 @@ export function useWeek(
     placeTask,
     setTaskGroup,
     setMeta,
+    handOver,
     clearChecks,
     applyStandingTasks,
     applyStandingNotes,

@@ -93,8 +93,11 @@ body {
   color: var(--color-frost-cyan-050);
 }
 
-/* Focus states must survive the visual pass (§3.7). */
-:focus-visible {
+/* Focus states must survive the visual pass (§3.7).
+   Not on `tabindex="-1"`: a dialog's panel takes focus so that Tab starts
+   inside it, and is not itself a control. One that opens with no click before
+   it would be drawn square-cornered with a bright box all the way round. */
+:focus-visible:not([tabindex='-1']) {
   outline: 2px solid var(--color-frost-cyan-200);
   outline-offset: 3px;
   border-radius: 2px;
@@ -181,12 +184,10 @@ body {
 @keyframes frost-hero-breathe {
   0%,
   100% {
-    filter: drop-shadow(0 0 7px rgb(var(--frost-accent-rgb) / 0.4))
-      drop-shadow(0 0 22px rgb(var(--frost-accent-rgb) / 0.2));
+    filter: drop-shadow(0 0 4px rgb(var(--frost-accent-rgb) / 0.22));
   }
   50% {
-    filter: drop-shadow(0 0 14px rgb(var(--frost-accent-rgb) / 0.62))
-      drop-shadow(0 0 38px rgb(var(--frost-accent-rgb) / 0.3));
+    filter: drop-shadow(0 0 7px rgb(var(--frost-accent-rgb) / 0.32));
   }
 }
 .frost-hero-glow {
@@ -252,6 +253,22 @@ body {
 }
 
 /* 4. Focused inputs get a brief lift — handled inline on .frost-field:focus. */
+
+/* Today, finished: a line drawn under the list, once. A flat hairline in the
+   accent and no light at all, so it costs the glow budget nothing. Under
+   prefers-reduced-motion it is simply there. */
+@keyframes frost-underline {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.frost-underline {
+  transform-origin: left;
+  animation: frost-underline 700ms cubic-bezier(0.22, 0.7, 0.3, 1) 1 both;
+}
 
 /* 5. The click bloom. A fifth glow site, added knowingly: one-shot like the
       save confirm, living in its own layer outside the app tree, and at rest
@@ -379,6 +396,7 @@ body {
   .frost-check,
   .frost-pop,
   .frost-rise,
+  .frost-underline,
   .frost-spin {
     animation: none !important;
   }

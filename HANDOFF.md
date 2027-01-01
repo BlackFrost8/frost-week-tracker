@@ -587,6 +587,33 @@ The 16 borders are 5 checkbox squares + 8 hairline dividers + 3 input underlines
     seventy-row week built the same Map seventy times. Harmless in effect and
     pointless in fact — hoist anything derived from `standing` above the walk.
 
+47. **The ring measures today, not the week.** It was the week's percentage,
+    which fell every time something was written down: finish three of three,
+    plan twelve for Friday, and 100% became 20%. The week is a plain count
+    underneath. The tab icon follows the ring.
+48. **`PaceCurve`'s reference is what has come due, not an even seventh per
+    day** (`weekDue`, `weekDrift`). Only days already over can put you behind.
+    Don't "simplify" it back to a straight line: that line punished planning.
+49. **The morning handover asks and never carries anything by itself**
+    (`lib/handover.ts`, `HandoverDialog`). Automatic rollover is what makes
+    people feel permanently behind. It opens once per day after 04:00
+    (`MORNING_HOUR`), recorded in `prefs.handedOver` so a second device does
+    not ask again, and is decided once in an effect rather than derived: a
+    first-day user can give themselves a "yesterday" at any moment, and the
+    dialog would have opened over them mid-sentence.
+50. **A carried task is copied, and the original marked `settled`.** Moving it
+    would turn yesterday's 3/6 into a perfect 3/3. `'carried'` leaves the
+    week's totals, because it is counted where it went; `'let-go'` stays in
+    them, or one tap on "let the rest go" would make any week 100%.
+51. **The end of a day is a hairline and a sentence, on purpose.** A first
+    version flashed the card, swept light across it and tinted it, with filled
+    cyan buttons in the handover. The user had it taken out: no added glow, no
+    bright boxes. New controls are text, weight and underlines in the existing
+    tiers. The hero ring's glow was cut to one tight shadow at the same time,
+    and is no longer clipped square by its own SVG box.
+52. **The sound is off by default and stays on the device** (`lib/chime.ts`).
+    This gets opened in classrooms.
+
 ---
 
 ## 7. Testing traps in this environment

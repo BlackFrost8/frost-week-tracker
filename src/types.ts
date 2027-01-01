@@ -23,7 +23,24 @@ export type Task = {
    * been deleted renders as unsorted.
    */
   intervalId: string | null;
+  /** One of the few things picked in the morning as what this day is for. */
+  top: boolean;
+  /**
+   * How a morning handover answered this task, or null if none has.
+   *
+   * The task stays on its own day, unticked, so that day's score goes on
+   * saying what happened: carrying three tasks out of Tuesday must not turn
+   * Tuesday's 3/6 into a perfect 3/3. It only stops being owed, so the pace
+   * curve and later handovers pass over it.
+   *
+   * The two differ in the week's totals. A carried task is counted where it
+   * went, and not here as well; one let go is still counted here, as a thing
+   * that was planned and not done.
+   */
+  settled: Settled | null;
 };
+
+export type Settled = 'carried' | 'let-go';
 
 /** Something to remember on a day. Not a task: it has no checkbox and no count. */
 export type Note = {
